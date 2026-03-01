@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>風船割りバトル</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@400;700&family=Noto+Sans+JP:wght@400;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; }
+
+  :root {
+    --sky-top: #87CEEB;
+    --sky-bottom: #E0F4FF;
+    --chalk-white: #F5F0E8;
+    --board-green: #2D5016;
+    --gold: #FFD700;
+  }
+
+  body {
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 60%, #90EE90 60%, #5A8A3A 100%);
+    font-family: 'Noto Sans JP', sans-serif;
+    position: relative;
+    cursor: crosshair;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  .cloud {
+    position: absolute; background: white; border-radius: 50px; opacity: 0.8; pointer-events: none;
+  }
+  .cloud::before,.cloud::after { content:''; position:absolute; background:white; border-radius:50%; }
+  .cloud-1 { width:80px; height:25px; top:15%; left:-90px; animation:cloudMove 18s linear infinite; }
+  .cloud-1::before { width:40px; height:40px; top:-20px; left:10px; }
+  .cloud-1::after  { width:30px; height:30px; top:-15px; left:35px; }
+  .cloud-2 { width:60px; height:20px; top:25%; left:-70px; animation:cloudMove 25s linear infinite 8s; }
+  .cloud-2::before { width:30px; height:30px; top:-15px; left:5px; }
+  .cloud-2::after  { width:25px; height:25px; top:-12px; left:28px; }
+  @keyframes cloudMove { from{left:-120px} to{left:110vw} }
+
+  /* HUD */
+  .hud {
+    position: fixed; top:0; left:0; right:0; height:90px;
+    z-index: 100; pointer-events: none;
+  }
+  .scoreboard {
+    position: absolute; left:50%; transform:translateX(-50%); top:6px;
+    background: var(--board-green);
+    border: 4px solid #8B6914; border-radius: 8px;
+    box-shadow: inset 0 0 12px rgba(0,0,0,.5), 4px 4px 0 #5A4510, 0 0 0 2px #C8A84B;
+    padding: 6px 20px 8px; min-width: 200px; text-align: center;
+  }
+  .scoreboard::before {
+    content:''; position:absolute; inset:3px;
+    border:1px solid rgba(255,255,255,.1); border-radius:4px; pointer-events:none;
+  }
+  .score-label {
+    font-size:9px; color:rgba(245,240,232,.7); letter-spacing:2px;
+    font-family:'Kaisei Decol',serif; display:flex; justify-content:space-between; margin-bottom:2px;
+  }
+  .score-row { display:flex; align-items:center; justify-content:center; gap:8px; }
+  .score-num {
+    font-family:'Kaisei Decol',serif; font-size:32px; font-weight:700; color:var(--chalk-white);
+    text-shadow:1px 1px 0 rgba(255,255,255,.3),-1px -1px 0 rgba(0,0,0,.5);
+    min-width:50px; text-align:center; line-height:1;
+  }
+  .score-divider { color:rgba(245,240,232,.5); font-size:20px; font-family:'Kaisei Decol',serif; }
+
+  .timer-box {
+    background:rgba(0,0,0,.6); border:2px solid rgba(255,255,255,.3); border-radius:10px;
+    padding:6px 14px; backdrop-filter:blur(4px); position:absolute; right:10px; top:8px;
+  }
+  .timer-label { font-size:9px; color:rgba(255,255,255,.6); text-align:center; letter-spacing:1px; }
+  .timer-num {
+    font-family:'Kaisei Decol',serif; font-size:30px; font-weight:700;
+    color:white; text-align:center; line-height:1;
+  }
+  .timer-num.urgent { color:#FF4444; animation:pulse .5s ease infinite alternate; }
+  @keyframes pulse { from{opacity:1} to{opacity:.5} }
+
+  /* Overlays */
+  .overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.7);
+    display:flex; align-items:center; justify-content:center;
+    z-index:200; backdrop-filter:blur(3px);
+  }
+  .overlay.hidden { display:none; }
+  .panel {
+    background:var(--board-green); border:5px solid #C8A84B; border-radius:16px;
+    box-shadow:8px 8px 0 #3A2A08, inset 0 0 30px rgba(0,0,0,.4);
+    padding:30px 40px; text-align:center; max-width:320px; width:90%; position:relative;
+  }
+  .panel::before {
+    content:''; position:absolute; inset:5px;
+    border:1px solid rgba(255,255,255,.15); border-radius:10px; pointer-events:none;
+  }
+  .panel h1 {
+    font-family:'Kaisei Decol',serif; font-size:28px; color:var(--chalk-white);
+    margin-bottom:8px; text-shadow:2px 2px 0 rgba(0,0,0,.5);
+  }
+  .panel p { color:rgba(245,240,232,.8); font-size:14px; line-height:1.6; margin-bottom:20px; }
+  .result-detail { display:flex; justify-content:space-around; margin:16px 0; gap:10px; }
+  .result-item { background:rgba(0,0,0,.3); border-radius:10px; padding:10px 16px; flex:1; }
+  .result-item .r-icon { font-size:28px; }
+  .result-item .r-score {
+    font-family:'Kaisei Decol',serif; font-size:36px; color:var(--chalk-white); line-height:1;
+  }
+  .result-item .r-label { font-size:11px; color:rgba(255,255,255,.6); margin-top:2px; }
+  .result-win {
+    font-family:'Kaisei Decol',serif; font-size:22px; color:var(--gold);
+    margin:10px 0; text-shadow:0 0 10px rgba(255,215,0,.5);
+  }
+  .btn {
+    background:linear-gradient(135deg,#E8B84B,#C8A030); border:none; border-radius:30px;
+    padding:14px 40px; font-family:'Kaisei Decol',serif; font-size:18px; font-weight:700;
+    color:#1A1A1A; cursor:pointer;
+    box-shadow:0 4px 0 #8A6A10,0 6px 12px rgba(0,0,0,.3);
+    transition:transform .1s,box-shadow .1s; pointer-events:all;
+  }
+  .btn:active { transform:translateY(3px); box-shadow:0 1px 0 #8A6A10,0 2px 6px rgba(0,0,0,.3); }
+
+  /* Game area */
+  #gameArea { position:fixed; inset:0; z-index:10; }
+
+  /* Balloon */
+  .balloon { position:absolute; cursor:pointer; will-change:transform; }
+  .balloon-body {
+    position:relative; width:60px; height:72px; border-radius:50% 50% 45% 45%;
+    box-shadow:inset -8px -8px 15px rgba(0,0,0,.25),inset 5px 5px 10px rgba(255,255,255,.4);
+  }
+  .balloon-body::before {
+    content:''; position:absolute; top:15%; left:20%; width:25%; height:20%;
+    background:rgba(255,255,255,.5); border-radius:50%; transform:rotate(-30deg);
+  }
+  .balloon-knot {
+    position:absolute; bottom:-8px; left:50%; transform:translateX(-50%);
+    width:8px; height:8px; border-radius:50%;
+  }
+  .balloon-string {
+    position:absolute; bottom:-44px; left:50%; transform:translateX(-50%);
+    width:1px; height:38px; background:rgba(0,0,0,.3);
+  }
+
+  /* Crow */
+  .crow {
+    position:absolute; pointer-events:none;
+    z-index:20; will-change:transform;
+    transform-origin:45px 45px;
+    filter:drop-shadow(2px 3px 5px rgba(0,0,0,.4));
+  }
+  .crow img { display:block; }
+
+  /* Burst pop animation */
+  .burst {
+    position:fixed; pointer-events:none; z-index:60;
+    transform:translate(-50%,-50%);
+  }
+  .burst-fill {
+    position:absolute; border-radius:50%;
+    top:50%; left:50%; width:70px; height:70px;
+    transform:translate(-50%,-50%);
+    animation:fillBurst .2s ease-out forwards;
+  }
+  @keyframes fillBurst {
+    from { transform:translate(-50%,-50%) scale(1); opacity:.9; }
+    to   { transform:translate(-50%,-50%) scale(2.2); opacity:0; }
+  }
+  .burst-ring {
+    position:absolute; border-radius:50%; border-width:3px; border-style:solid;
+    top:50%; left:50%; width:80px; height:80px;
+    transform:translate(-50%,-50%) scale(0);
+    animation:ringOut .4s ease-out forwards;
+  }
+  @keyframes ringOut {
+    from { transform:translate(-50%,-50%) scale(0); opacity:1; }
+    to   { transform:translate(-50%,-50%) scale(3.5); opacity:0; }
+  }
+
+  /* Shards */
+  .shard {
+    position:fixed; pointer-events:none; z-index:61;
+    animation:shardFly .5s ease-out forwards;
+    border-radius:2px;
+  }
+  @keyframes shardFly {
+    from { transform:translate(0,0) rotate(0deg) scale(1); opacity:1; }
+    to   { transform:translate(var(--tx),var(--ty)) rotate(var(--tr)) scale(0); opacity:0; }
+  }
+
+  .pop-text {
+    position:fixed; font-family:'Kaisei Decol',serif; font-size:26px; font-weight:700;
+    color:white; text-shadow:0 2px 6px rgba(0,0,0,.7);
+    pointer-events:none; z-index:62; transform:translateX(-50%);
+    animation:popText .7s ease-out forwards;
+  }
+  @keyframes popText {
+    0%   { transform:translateX(-50%) translateY(0) scale(.5); opacity:1; }
+    40%  { transform:translateX(-50%) translateY(-35px) scale(1.3); opacity:1; }
+    100% { transform:translateX(-50%) translateY(-80px) scale(1); opacity:0; }
+  }
+
+  .score-flash { animation:scoreFlash .3s ease; }
+  @keyframes scoreFlash {
+    0%  { transform:translateX(-50%) scale(1); }
+    50% { transform:translateX(-50%) scale(1.15); }
+    100%{ transform:translateX(-50%) scale(1); }
+  }
+
+  .emoji-big { font-size:48px; display:block; margin-bottom:10px; }
+  .instruction { font-size:11px; color:rgba(245,240,232,.7); margin-bottom:18px; }
+</style>
+</head>
+<body>
+
+<div class="cloud cloud-1"></div>
+<div class="cloud cloud-2"></div>
+
+<div class="hud">
+  <div class="scoreboard" id="scoreboard">
+    <div class="score-label">
+      <span>🎈 あなた</span>
+      <span>カラス 🐦‍⬛</span>
+    </div>
+    <div class="score-row">
+      <span class="score-num" id="playerScore">0</span>
+      <span class="score-divider">vs</span>
+      <span class="score-num" id="crowScore">0</span>
+    </div>
+  </div>
+  <div class="timer-box">
+    <div class="timer-label">TIME</div>
+    <div class="timer-num" id="timer">60</div>
+  </div>
+</div>
+
+<div id="gameArea"></div>
+
+<div class="overlay" id="startScreen">
+  <div class="panel">
+    <span class="emoji-big">🎈</span>
+    <h1>風船割りバトル</h1>
+    <p class="instruction">カラスより多く風船を割れ！<br>画面をタップして風船をポン！<br>60秒で勝負だ！</p>
+    <p>🐦‍⬛ カラスも風船を割ってくるぞ！</p>
+    <br>
+    <button class="btn" onclick="startGame()">ゲームスタート！</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="resultScreen">
+  <div class="panel">
+    <div class="result-win" id="resultText">🎉 あなたの勝ち！</div>
+    <div class="result-detail">
+      <div class="result-item">
+        <div class="r-icon">🎈</div>
+        <div class="r-score" id="finalPlayer">0</div>
+        <div class="r-label">あなた</div>
+      </div>
+      <div class="result-item">
+        <div class="r-icon">🐦‍⬛</div>
+        <div class="r-score" id="finalCrow">0</div>
+        <div class="r-label">カラス</div>
+      </div>
+    </div>
+    <button class="btn" onclick="resetGame()">もう一度！</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  Audio  ─  Web Audio API で「パン！」を合成
+// ══════════════════════════════════════════════════════════
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playPop(byPlayer) {
+  try {
+    ensureAudio();
+    const ctx = audioCtx;
+    const now = ctx.currentTime;
+
+    // ── ホワイトノイズ（破裂音の核）
+    const bufLen = Math.floor(ctx.sampleRate * 0.09);
+    const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      // 急激に立ち上がって素早く減衰 → 「パン」の鋭さ
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.5);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    // バンドパスで中域を強調
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = byPlayer ? 1100 : 700;
+    bp.Q.value = 0.6;
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(byPlayer ? 1.5 : 1.1, now);
+
+    // ── 低音ドン（破裂感の重み）
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(byPlayer ? 200 : 130, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + 0.1);
+
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(byPlayer ? 0.8 : 0.6, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    noise.connect(bp); bp.connect(noiseGain); noiseGain.connect(ctx.destination);
+    osc.connect(oscGain); oscGain.connect(ctx.destination);
+
+    noise.start(now); noise.stop(now + 0.1);
+    osc.start(now);   osc.stop(now + 0.14);
+  } catch(e) {}
+}
+
+// ══════════════════════════════════════════════════════════
+//  ゲーム状態
+// ══════════════════════════════════════════════════════════
+const BALLOON_COLORS = [
+  ['#FF4757','#C0392B'],['#FF6B81','#E84393'],['#FFA502','#E07000'],
+  ['#FFDD57','#B8900A'],['#2ED573','#1A9A50'],['#1E90FF','#1060CC'],
+  ['#A29BFE','#6C5CE7'],['#FF7F50','#CC5020'],['#00CEC9','#008A87'],
+  ['#FD79A8','#D4017A'],
+];
+
+let playerScore = 0, crowScore = 0, timeLeft = 60;
+let gameActive  = false;
+let timerInterval = null, balloonInterval = null, crowInterval = null;
+let balloons = [];   // game objects for balloons
+let crowObjs = [];   // game objects for crows
+let rafId    = null;
+let lastTime = 0;
+
+const gameArea   = document.getElementById('gameArea');
+const playerEl   = document.getElementById('playerScore');
+const crowEl     = document.getElementById('crowScore');
+const timerEl    = document.getElementById('timer');
+const scoreboard = document.getElementById('scoreboard');
+
+// ══════════════════════════════════════════════════════════
+//  風船スポーン
+// ══════════════════════════════════════════════════════════
+function spawnBalloon() {
+  if (!gameActive) return;
+  const [mainColor, knotColor] = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+  const xFrac    = 0.08 + Math.random() * 0.82;     // 横位置（画面幅の割合）
+  const duration = 5 + Math.random() * 4;            // 上昇にかかる秒数
+  const swayAmp  = 8 + Math.random() * 12;           // 揺れ幅(px)
+  const swayFreq = 0.7 + Math.random() * 0.6;        // 揺れ周期(Hz)
+  const swayPh   = Math.random() * Math.PI * 2;
+
+  const el = document.createElement('div');
+  el.className = 'balloon';
+  el.innerHTML = `
+    <div class="balloon-body" style="background:${mainColor};">
+      <div class="balloon-knot" style="background:${knotColor};"></div>
+    </div>
+    <div class="balloon-string"></div>`;
+  gameArea.appendChild(el);
+
+  const obj = {
+    el, color: mainColor,
+    xFrac,
+    y: window.innerHeight + 120,
+    speed: (window.innerHeight + 240) / duration,
+    swayAmp, swayFreq, swayPh,
+    alive: true,
+  };
+
+  // ポインターで割る
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (obj.alive) popBalloon(obj, true);
+  });
+
+  balloons.push(obj);
+}
+
+// ══════════════════════════════════════════════════════════
+//  カラス ── 1羽が画面を左右に往復滑空、端で向き反転
+// ══════════════════════════════════════════════════════════
+const CROW_B64 = "iVBORw0KGgoAAAANSUhEUgAAAfoAAAGeCAYAAAB8cMMFAAAACXBIWXMAAAsTAAALEwEAmpwYAAAFF2lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgNy4xLWMwMDAgNzkuN2E3YTIzNiwgMjAyMS8wOC8xMi0wMDoyNToyMCAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDIyLjUgKFdpbmRvd3MpIiB4bXA6Q3JlYXRlRGF0ZT0iMjAyMS0wOS0yMlQxNjowNjoyOCswOTowMCIgeG1wOk1vZGlmeURhdGU9IjIwMjEtMDktMjJUMTY6Mjc6MjErMDk6MDAiIHhtcDpNZXRhZGF0YURhdGU9IjIwMjEtMDktMjJUMTY6Mjc6MjErMDk6MDAiIGRjOmZvcm1hdD0iaW1hZ2UvcG5nIiBwaG90b3Nob3A6Q29sb3JNb2RlPSIzIiBwaG90b3Nob3A6SUNDUHJvZmlsZT0ic1JHQiBJRUM2MTk2Ni0yLjEiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6ZGZkZTU0ZTAtNmJjNC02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";
+
+function spawnCrow() {
+  if (!gameActive || crowObjs.length >= 1) return;
+  const W = window.innerWidth, H = window.innerHeight;
+
+  const el = document.createElement('div');
+  el.className = 'crow';
+  el.innerHTML = `<img src="data:image/png;base64,${CROW_B64}" width="90" height="90" style="display:block;" alt="crow">`;
+  el.style.cssText = 'left:0;top:0;will-change:transform;';
+  gameArea.appendChild(el);
+
+  // 左端からスタート、右方向へ
+  const obj = {
+    el,
+    x: -50,
+    y: H * (0.25 + Math.random() * 0.45),
+    speedX: 293 + Math.random() * 90,   // 水平速度(px/sec) ×2.25
+    facingRight: true,                   // true=右向き飛行
+    // 緩やかな上下波（滑空感）
+    baseY: 0,
+    wavePhase: Math.random() * Math.PI * 2,
+    waveAmp: 30 + Math.random() * 40,    // 上下振れ幅(px)
+    waveFreq: 0.18 + Math.random() * 0.1, // Hz
+    // 羽ばたき
+    wingPhase: 0,
+    wingSpeed: 4 + Math.random() * 1.5,
+    glideTimer: 1.5,
+    gliding: false,
+    alive: true,
+  };
+  obj.baseY = obj.y;
+  crowObjs.push(obj);
+}
+
+function updateCrow(c, dt, t) {
+  if (!c.alive) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const margin = 60;
+
+  // 水平移動
+  if (c.facingRight) {
+    c.x += c.speedX * dt;
+    if (c.x > W + margin) {
+      // 右端で反転
+      c.facingRight = false;
+      c.x = W + margin;
+      // 新しいY基点をランダムに
+      c.baseY = H * (0.2 + Math.random() * 0.5);
+      c.wavePhase = 0;
+    }
+  } else {
+    c.x -= c.speedX * dt;
+    if (c.x < -margin) {
+      // 左端で反転
+      c.facingRight = true;
+      c.x = -margin;
+      c.baseY = H * (0.2 + Math.random() * 0.5);
+      c.wavePhase = 0;
+    }
+  }
+
+  // 上下の緩やかな波（滑空感）
+  c.wavePhase += c.waveFreq * Math.PI * 2 * dt;
+  c.y = c.baseY + Math.sin(c.wavePhase) * c.waveAmp;
+  // 画面上下にはみ出ないようクランプ
+  c.y = Math.max(80, Math.min(H - 80, c.y));
+
+  // 滑空サイクル（羽ばたき→滑空）
+  c.glideTimer -= dt;
+  if (c.glideTimer <= 0) {
+    c.gliding = !c.gliding;
+    c.glideTimer = c.gliding ? (1.2 + Math.random() * 1.5) : (0.5 + Math.random() * 0.6);
+  }
+  if (!c.gliding) c.wingPhase += c.wingSpeed * dt;
+  const wingScale = c.gliding ? 1.0 : 1.0 + Math.sin(c.wingPhase) * 0.1;
+
+  // 左→右(facingRight): 画像を左右反転のみ（回転なし）
+  // 右→左(!facingRight): 画像そのまま、-30度傾き
+  if (c.facingRight) {
+    c.el.style.transform =
+      `translate(${(c.x - 45).toFixed(1)}px, ${(c.y - 45).toFixed(1)}px) ` +
+      `scaleX(-1) scaleY(${wingScale.toFixed(3)}) rotate(-30deg)`;
+  } else {
+    const tilt = -30 + Math.sin(c.wavePhase) * 8 * -1;
+    c.el.style.transform =
+      `translate(${(c.x - 45).toFixed(1)}px, ${(c.y - 45).toFixed(1)}px) ` +
+      `scaleX(1) scaleY(${wingScale.toFixed(3)}) rotate(${tilt.toFixed(1)}deg)`;
+  }
+}
+// ══════════════════════════════════════════════════════════
+//  風船を割る
+// ══════════════════════════════════════════════════════════
+function popBalloon(obj, byPlayer) {
+  if (!obj.alive) return;
+  obj.alive = false;
+  balloons = balloons.filter(b => b !== obj);
+
+  // 現在の画面上の位置を取得
+  const rect = obj.el.getBoundingClientRect();
+  const cx = rect.left + rect.width  / 2;
+  const cy = rect.top  + rect.height / 2;
+
+  obj.el.remove();
+
+  createBurst(cx, cy, obj.color, byPlayer);
+  playPop(byPlayer);
+
+  if (byPlayer) { playerScore++; updateScoreDisplay(true, false); }
+  else          { crowScore++;   updateScoreDisplay(false, true); }
+}
+
+// ══════════════════════════════════════════════════════════
+//  破裂エフェクト  ★追加
+// ══════════════════════════════════════════════════════════
+function createBurst(cx, cy, color, byPlayer) {
+  // ── 膨張する円 ＋ リング
+  const burst = document.createElement('div');
+  burst.className = 'burst';
+  burst.style.cssText = `left:${cx}px; top:${cy}px; width:80px; height:80px;`;
+  burst.innerHTML = `
+    <div class="burst-fill" style="background:${color};"></div>
+    <div class="burst-ring" style="border-color:${color};"></div>`;
+  document.body.appendChild(burst);
+  setTimeout(() => burst.remove(), 450);
+
+  // ── 飛び散る破片（シャード）
+  const count = 14;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - .5) * 0.4;
+    const dist  = 50 + Math.random() * 70;
+    const w     = 4 + Math.random() * 8;
+    const h     = 3 + Math.random() * 6;
+    const rot   = Math.random() * 720 - 360;
+    const p = document.createElement('div');
+    p.className = 'shard';
+    p.style.cssText = `
+      left:${cx}px; top:${cy}px;
+      width:${w.toFixed(1)}px; height:${h.toFixed(1)}px;
+      background:${color};
+      --tx:${(Math.cos(angle)*dist).toFixed(1)}px;
+      --ty:${(Math.sin(angle)*dist).toFixed(1)}px;
+      --tr:${rot.toFixed(0)}deg;
+    `;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 550);
+  }
+
+  // ── スコアポップアップ（プレイヤーのみ）
+  if (byPlayer) {
+    const t = document.createElement('div');
+    t.className = 'pop-text';
+    t.style.cssText = `left:${cx}px; top:${cy}px;`;
+    t.textContent = '＋１ 🎈';
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 750);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+//  スコア表示
+// ══════════════════════════════════════════════════════════
+function updateScoreDisplay(fp = false, fc = false) {
+  playerEl.textContent = playerScore;
+  crowEl.textContent   = crowScore;
+  if (fp || fc) {
+    scoreboard.classList.remove('score-flash');
+    void scoreboard.offsetWidth;
+    scoreboard.classList.add('score-flash');
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+//  メインループ (requestAnimationFrame)
+// ══════════════════════════════════════════════════════════
+function gameLoop(now) {
+  if (!gameActive) return;
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  const t  = now / 1000;
+  const W  = window.innerWidth;
+
+  // ── 風船を移動
+  for (let i = balloons.length - 1; i >= 0; i--) {
+    const b = balloons[i];
+    b.y -= b.speed * dt;
+    const sway = b.swayAmp * Math.sin(t * b.swayFreq * Math.PI * 2 + b.swayPh);
+    const px   = b.xFrac * W - 30 + sway; // 30 = 半幅
+    b.el.style.transform = `translate(${px.toFixed(1)}px, ${b.y.toFixed(1)}px)`;
+
+    if (b.y < -140) { b.el.remove(); balloons.splice(i, 1); }
+  }
+
+  // ── カラスを移動（自由飛行）＋ 衝突判定
+  for (let i = crowObjs.length - 1; i >= 0; i--) {
+    const c = crowObjs[i];
+    updateCrow(c, dt, t);
+    if (!c.alive) { crowObjs.splice(i, 1); continue; }
+
+    // カラスと風船の衝突判定
+    // カラス画像90×90px、c.x/c.yは画像中心
+    // 風船: 中心(bCX, bCY)、半径30px
+    // カラス矩形の左右端・上下端を計算して矩形と円の衝突判定
+    const cLeft  = c.x - 40;
+    const cRight = c.x + 40;
+    const cTop   = c.y - 38;
+    const cBot   = c.y + 30;
+    for (let j = balloons.length - 1; j >= 0; j--) {
+      const b   = balloons[j];
+      const bCX = b.xFrac * W - 30 + 30;  // 風船中心x
+      const bCY = b.y + 36;               // 風船中心y
+      const balloonR = 32;                 // 風船の当たり半径（実サイズ）
+      // 矩形に最も近い点を求めて円との距離を計算
+      const nearX = Math.max(cLeft, Math.min(bCX, cRight));
+      const nearY = Math.max(cTop,  Math.min(bCY, cBot));
+      const dist  = Math.hypot(nearX - bCX, nearY - bCY);
+      if (dist < balloonR) {
+        popBalloon(b, false);
+        break;
+      }
+    }
+  }
+
+  rafId = requestAnimationFrame(gameLoop);
+}
+
+// ══════════════════════════════════════════════════════════
+//  ゲーム制御
+// ══════════════════════════════════════════════════════════
+function startGame() {
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('resultScreen').classList.add('hidden');
+  ensureAudio();
+
+  gameActive   = true;
+  playerScore  = 0; crowScore = 0; timeLeft = 60;
+  balloons     = []; crowObjs = [];
+  gameArea.innerHTML = '';
+
+  updateScoreDisplay();
+  timerEl.textContent = '60';
+  timerEl.classList.remove('urgent');
+
+  balloonInterval = setInterval(spawnBalloon, 545);
+  crowInterval    = setInterval(() => { if (crowObjs.length < 1) spawnCrow(); }, 1000);
+
+  for (let i = 0; i < 5; i++) setTimeout(spawnBalloon, i * 180);
+  spawnCrow(); // ゲーム開始直後に1羽スポーン
+
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    timerEl.textContent = timeLeft;
+    if (timeLeft <= 10) timerEl.classList.add('urgent');
+    if (timeLeft <= 0)  endGame();
+  }, 1000);
+
+  lastTime = performance.now();
+  rafId = requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameActive = false;
+  cancelAnimationFrame(rafId);
+  clearInterval(timerInterval);
+  clearInterval(balloonInterval);
+  clearInterval(crowInterval);
+
+  balloons.forEach(b => b.el.remove()); balloons = [];
+  crowObjs.forEach(c => c.el.remove()); crowObjs = [];
+
+  document.getElementById('finalPlayer').textContent = playerScore;
+  document.getElementById('finalCrow').textContent   = crowScore;
+
+  const txt = playerScore > crowScore ? '🎉 あなたの勝ち！'
+            : crowScore > playerScore ? '🐦‍⬛ カラスの勝ち...' : '🤝 引き分け！';
+  document.getElementById('resultText').textContent = txt;
+  document.getElementById('resultScreen').classList.remove('hidden');
+}
+
+function resetGame() {
+  cancelAnimationFrame(rafId);
+  clearInterval(timerInterval);
+  clearInterval(balloonInterval);
+  clearInterval(crowInterval);
+  timerEl.classList.remove('urgent');
+  document.getElementById('resultScreen').classList.add('hidden');
+  startGame();
+}
+</script>
+</body>
+</html>
